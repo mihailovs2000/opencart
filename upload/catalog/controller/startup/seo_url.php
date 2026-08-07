@@ -1,8 +1,20 @@
 <?php
 class ControllerStartupSeoUrl extends Controller {
+	private $languages = array();
+	private $language_url_prefixes = array();
+
 	public function index() {
 		// Add rewrite to url class
 		if ($this->config->get('config_seo_url')) {
+			$this->load->model('localisation/language');
+
+			$this->languages = $this->model_localisation_language->getLanguages();
+			$this->language_url_prefixes = $this->config->get('config_language_url_prefixes');
+
+			if (!$this->language_url_prefixes) {
+				$this->language_url_prefixes = $this->model_localisation_language->getUrlPrefixes($this->languages);
+			}
+
 			$this->url->addRewrite($this);
 		}
 
@@ -16,7 +28,7 @@ class ControllerStartupSeoUrl extends Controller {
 			}
 
 			foreach ($parts as $part) {
-				$query = $this->db->query("SELECT * FROM " . DB_PREFIX . "seo_url WHERE keyword = '" . $this->db->escape($part) . "' AND store_id = '" . (int)$this->config->get('config_store_id') . "'");
+				$query = $this->db->query("SELECT * FROM " . DB_PREFIX . "seo_url WHERE keyword = '" . $this->db->escape($part) . "' AND store_id = '" . (int)$this->config->get('config_store_id') . "' AND language_id = '" . (int)$this->config->get('config_language_id') . "'");
 
 				if ($query->num_rows) {
 					$url = explode('=', $query->row['query']);
@@ -74,10 +86,31 @@ class ControllerStartupSeoUrl extends Controller {
 
 		parse_str($url_info['query'], $data);
 
+		$language_code = $this->config->get('config_language_url_code') ? $this->config->get('config_language_url_code') : $this->config->get('config_language');
+
+		if (isset($data['_language']) && isset($this->languages[$data['_language']])) {
+			$language_code = $data['_language'];
+		}
+
+		unset($data['_language']);
+
+		$language_id = isset($this->languages[$language_code]) ? (int)$this->languages[$language_code]['language_id'] : (int)$this->config->get('config_language_id');
+		$language_prefix = '';
+
+		if (count($this->languages) > 1 && $language_code != $this->config->get('config_language') && isset($this->language_url_prefixes[$language_code])) {
+			$language_prefix = '/' . $this->language_url_prefixes[$language_code];
+		}
+
+		$home = isset($data['route']) && $data['route'] == 'common/home';
+
+		if ($home) {
+			unset($data['route']);
+		}
+
 		foreach ($data as $key => $value) {
 			if (isset($data['route'])) {
 				if (($data['route'] == 'product/product' && $key == 'product_id') || (($data['route'] == 'product/manufacturer/info' || $data['route'] == 'product/product') && $key == 'manufacturer_id') || ($data['route'] == 'information/information' && $key == 'information_id')) {
-					$query = $this->db->query("SELECT * FROM " . DB_PREFIX . "seo_url WHERE `query` = '" . $this->db->escape($key . '=' . (int)$value) . "' AND store_id = '" . (int)$this->config->get('config_store_id') . "' AND language_id = '" . (int)$this->config->get('config_language_id') . "'");
+					$query = $this->db->query("SELECT * FROM " . DB_PREFIX . "seo_url WHERE `query` = '" . $this->db->escape($key . '=' . (int)$value) . "' AND store_id = '" . (int)$this->config->get('config_store_id') . "' AND language_id = '" . $language_id . "'");
 
 					if ($query->num_rows && $query->row['keyword']) {
 						$url .= '/' . $query->row['keyword'];
@@ -88,7 +121,7 @@ class ControllerStartupSeoUrl extends Controller {
 					$categories = explode('_', $value);
 
 					foreach ($categories as $category) {
-						$query = $this->db->query("SELECT * FROM " . DB_PREFIX . "seo_url WHERE `query` = 'category_id=" . (int)$category . "' AND store_id = '" . (int)$this->config->get('config_store_id') . "' AND language_id = '" . (int)$this->config->get('config_language_id') . "'");
+						$query = $this->db->query("SELECT * FROM " . DB_PREFIX . "seo_url WHERE `query` = 'category_id=" . (int)$category . "' AND store_id = '" . (int)$this->config->get('config_store_id') . "' AND language_id = '" . $language_id . "'");
 
 						if ($query->num_rows && $query->row['keyword']) {
 							$url .= '/' . $query->row['keyword'];
@@ -119,9 +152,23 @@ class ControllerStartupSeoUrl extends Controller {
 				}
 			}
 
-			return $url_info['scheme'] . '://' . $url_info['host'] . (isset($url_info['port']) ? ':' . $url_info['port'] : '') . str_replace('/index.php', '', $url_info['path']) . $url . $query;
+			return $url_info['scheme'] . '://' . $url_info['host'] . (isset($url_info['port']) ? ':' . $url_info['port'] : '') . str_replace('/index.php', '', $url_info['path']) . $language_prefix . $url . $query;
+		} elseif ($language_prefix || $home) {
+			$query = '';
+
+			if ($data) {
+				$query = '?' . str_replace('&', '&amp;', http_build_query($data));
+			}
+
+			return $url_info['scheme'] . '://' . $url_info['host'] . (isset($url_info['port']) ? ':' . $url_info['port'] : '') . str_replace('/index.php', '', $url_info['path']) . $language_prefix . '/' . $query;
 		} else {
-			return $link;
+			$query = '';
+
+			if ($data) {
+				$query = '?' . str_replace('&', '&amp;', http_build_query($data));
+			}
+
+			return $url_info['scheme'] . '://' . $url_info['host'] . (isset($url_info['port']) ? ':' . $url_info['port'] : '') . $url_info['path'] . $query;
 		}
 	}
 }

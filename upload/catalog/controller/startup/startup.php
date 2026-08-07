@@ -64,52 +64,86 @@ class ControllerStartupStartup extends Controller {
 		$this->load->model('localisation/language');
 		
 		$languages = $this->model_localisation_language->getLanguages();
-		
-		if (isset($this->session->data['language'])) {
-			$code = $this->session->data['language'];
-		}
-				
-		if (isset($this->request->cookie['language']) && !array_key_exists($code, $languages)) {
-			$code = $this->request->cookie['language'];
-		}
-		
-		// Language Detection
-		if (!empty($this->request->server['HTTP_ACCEPT_LANGUAGE']) && !array_key_exists($code, $languages)) {
-			$detect = '';
-			
-			$browser_languages = explode(',', $this->request->server['HTTP_ACCEPT_LANGUAGE']);
-			
-			// Try using local to detect the language
-			foreach ($browser_languages as $browser_language) {
-				foreach ($languages as $key => $value) {
-					if ($value['status']) {
-						$locale = explode(',', $value['locale']);
-						
-						if (in_array($browser_language, $locale)) {
-							$detect = $key;
-							break 2;
-						}
+
+		$language_url_prefixes = $this->model_localisation_language->getUrlPrefixes($languages);
+
+		$this->config->set('config_language_url_prefixes', $language_url_prefixes);
+
+		$language_urls = $this->config->get('config_seo_url') && count($languages) > 1;
+
+		if ($language_urls) {
+			$code = $this->config->get('config_language');
+
+			if (isset($this->request->get['_route_'])) {
+				$route = trim($this->request->get['_route_'], '/');
+				$parts = $route === '' ? array() : explode('/', $route);
+				$url_code = $parts ? array_search(strtolower($parts[0]), $language_url_prefixes, true) : false;
+
+				if ($url_code !== false) {
+					$code = $url_code;
+
+					array_shift($parts);
+
+					if ($parts) {
+						$this->request->get['_route_'] = implode('/', $parts);
+					} else {
+						unset($this->request->get['_route_']);
 					}
-				}	
-			}			
-			
-			if (!$detect) { 
-				// Try using language folder to detect the language
-				foreach ($browser_languages as $browser_language) {
-					if (array_key_exists(strtolower($browser_language), $languages)) {
-						$detect = strtolower($browser_language);
-						
-						break;
+
+					if ($code == $this->config->get('config_language')) {
+						$this->redirectDefaultLanguageUrl($parts);
 					}
 				}
 			}
-			
-			$code = $detect ? $detect : '';
+		} else {
+			if (isset($this->session->data['language'])) {
+				$code = $this->session->data['language'];
+			}
+
+			if (isset($this->request->cookie['language']) && !array_key_exists($code, $languages)) {
+				$code = $this->request->cookie['language'];
+			}
+
+			// Language Detection
+			if (!empty($this->request->server['HTTP_ACCEPT_LANGUAGE']) && !array_key_exists($code, $languages)) {
+				$detect = '';
+
+				$browser_languages = explode(',', $this->request->server['HTTP_ACCEPT_LANGUAGE']);
+
+				// Try using local to detect the language
+				foreach ($browser_languages as $browser_language) {
+					foreach ($languages as $key => $value) {
+						if ($value['status']) {
+							$locale = explode(',', $value['locale']);
+
+							if (in_array($browser_language, $locale)) {
+								$detect = $key;
+								break 2;
+							}
+						}
+					}
+				}
+
+				if (!$detect) {
+					// Try using language folder to detect the language
+					foreach ($browser_languages as $browser_language) {
+						if (array_key_exists(strtolower($browser_language), $languages)) {
+							$detect = strtolower($browser_language);
+
+							break;
+						}
+					}
+				}
+
+				$code = $detect ? $detect : '';
+			}
 		}
 		
 		if (!array_key_exists($code, $languages)) {
-			$code = $this->config->get('config_language');
+			$code = array_key_exists($this->config->get('config_language'), $languages) ? $this->config->get('config_language') : key($languages);
 		}
+
+		$this->config->set('config_language_url_code', $code);
 		
 		if (!isset($this->session->data['language']) || $this->session->data['language'] != $code) {
 			$this->session->data['language'] = $code;
@@ -210,5 +244,24 @@ class ControllerStartupStartup extends Controller {
 		
 		// Encryption
 		$this->registry->set('encryption', new Encryption());
+	}
+
+	private function redirectDefaultLanguageUrl($parts) {
+		$server = $this->request->server['HTTPS'] ? $this->config->get('config_ssl') : $this->config->get('config_url');
+		$url = rtrim($server, '/') . '/';
+
+		if ($parts) {
+			$url .= implode('/', array_map('rawurlencode', $parts));
+		}
+
+		$query_data = $this->request->get;
+
+		unset($query_data['_route_']);
+
+		if ($query_data) {
+			$url .= '?' . http_build_query($query_data);
+		}
+
+		$this->response->redirect($url, 301);
 	}
 }

@@ -17,10 +17,13 @@ class ControllerCommonLanguage extends Controller {
 			if ($result['status']) {
 				$data['languages'][] = array(
 					'name' => $result['name'],
-					'code' => $result['code']
+					'code' => $result['code'],
+					'href' => $this->getLanguageUrl($result['code'])
 				);
 			}
 		}
+
+		$data['language_urls'] = $this->config->get('config_seo_url') && count($data['languages']) > 1;
 
 		if (!isset($this->request->get['route'])) {
 			$data['redirect'] = $this->url->link('common/home');
@@ -43,6 +46,17 @@ class ControllerCommonLanguage extends Controller {
 		}
 
 		return $this->load->view('common/language', $data);
+	}
+
+	private function getLanguageUrl($code) {
+		$url_data = $this->request->get;
+		$route = isset($url_data['route']) ? $url_data['route'] : 'common/home';
+
+		unset($url_data['_route_'], $url_data['route'], $url_data['_language'], $url_data['tracking']);
+
+		$url_data['_language'] = $code;
+
+		return $this->url->link($route, $url_data, $this->request->server['HTTPS']);
 	}
 
 	public function language() {

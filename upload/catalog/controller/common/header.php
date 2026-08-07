@@ -34,6 +34,7 @@ class ControllerCommonHeader extends Controller {
 		$data['scripts'] = $this->document->getScripts('header');
 		$data['lang'] = $this->language->get('code');
 		$data['direction'] = $this->language->get('direction');
+		$data['alternate_links'] = $this->getAlternateLinks();
 
 		$data['name'] = $this->config->get('config_name');
 
@@ -78,5 +79,50 @@ class ControllerCommonHeader extends Controller {
 		$data['menu'] = $this->load->controller('common/menu');
 
 		return $this->load->view('common/header', $data);
+	}
+
+	private function getAlternateLinks() {
+		if (!$this->config->get('config_seo_url') || $this->request->server['REQUEST_METHOD'] != 'GET') {
+			return array();
+		}
+
+		$this->load->model('localisation/language');
+
+		$languages = $this->model_localisation_language->getLanguages();
+
+		if (count($languages) < 2) {
+			return array();
+		}
+
+		$url_data = $this->request->get;
+		$route = isset($url_data['route']) ? $url_data['route'] : 'common/home';
+
+		unset($url_data['_route_'], $url_data['route'], $url_data['_language'], $url_data['tracking']);
+
+		$alternate_links = array();
+		$default_href = '';
+
+		foreach ($languages as $code => $language) {
+			$url_data['_language'] = $code;
+			$href = $this->url->link($route, $url_data, $this->request->server['HTTPS']);
+
+			$alternate_links[] = array(
+				'href'     => $href,
+				'hreflang' => strtolower(str_replace('_', '-', $code))
+			);
+
+			if ($code == $this->config->get('config_language')) {
+				$default_href = $href;
+			}
+		}
+
+		if ($default_href) {
+			$alternate_links[] = array(
+				'href'     => $default_href,
+				'hreflang' => 'x-default'
+			);
+		}
+
+		return $alternate_links;
 	}
 }
