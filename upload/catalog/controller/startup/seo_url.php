@@ -110,10 +110,10 @@ class ControllerStartupSeoUrl extends Controller {
 		foreach ($data as $key => $value) {
 			if (isset($data['route'])) {
 				if (($data['route'] == 'product/product' && $key == 'product_id') || (($data['route'] == 'product/manufacturer/info' || $data['route'] == 'product/product') && $key == 'manufacturer_id') || ($data['route'] == 'information/information' && $key == 'information_id')) {
-					$query = $this->db->query("SELECT * FROM " . DB_PREFIX . "seo_url WHERE `query` = '" . $this->db->escape($key . '=' . (int)$value) . "' AND store_id = '" . (int)$this->config->get('config_store_id') . "' AND language_id = '" . $language_id . "'");
+					$keyword = $this->getSeoKeyword($key . '=' . (int)$value, $language_id);
 
-					if ($query->num_rows && $query->row['keyword']) {
-						$url .= '/' . $query->row['keyword'];
+					if ($keyword) {
+						$url .= '/' . $keyword;
 
 						unset($data[$key]);
 					}
@@ -121,10 +121,10 @@ class ControllerStartupSeoUrl extends Controller {
 					$categories = explode('_', $value);
 
 					foreach ($categories as $category) {
-						$query = $this->db->query("SELECT * FROM " . DB_PREFIX . "seo_url WHERE `query` = 'category_id=" . (int)$category . "' AND store_id = '" . (int)$this->config->get('config_store_id') . "' AND language_id = '" . $language_id . "'");
+						$keyword = $this->getSeoKeyword('category_id=' . (int)$category, $language_id);
 
-						if ($query->num_rows && $query->row['keyword']) {
-							$url .= '/' . $query->row['keyword'];
+						if ($keyword) {
+							$url .= '/' . $keyword;
 						} else {
 							$url = '';
 
@@ -134,6 +134,16 @@ class ControllerStartupSeoUrl extends Controller {
 
 					unset($data[$key]);
 				}
+			}
+		}
+
+		if (!$url && isset($data['route']) && $data['route'] != 'common/home') {
+			$keyword = $this->getSeoKeyword($data['route'], $language_id);
+
+			if ($keyword) {
+				$url = '/' . $keyword;
+
+				unset($data['route']);
 			}
 		}
 
@@ -170,5 +180,11 @@ class ControllerStartupSeoUrl extends Controller {
 
 			return $url_info['scheme'] . '://' . $url_info['host'] . (isset($url_info['port']) ? ':' . $url_info['port'] : '') . $url_info['path'] . $query;
 		}
+	}
+
+	private function getSeoKeyword($query, $language_id) {
+		$result = $this->db->query("SELECT keyword FROM " . DB_PREFIX . "seo_url WHERE `query` = '" . $this->db->escape($query) . "' AND store_id = '" . (int)$this->config->get('config_store_id') . "' AND language_id = '" . (int)$language_id . "' AND keyword != '' ORDER BY seo_url_id ASC LIMIT 1");
+
+		return $result->num_rows ? $result->row['keyword'] : '';
 	}
 }
