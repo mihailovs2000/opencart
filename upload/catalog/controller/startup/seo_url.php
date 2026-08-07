@@ -74,6 +74,32 @@ class ControllerStartupSeoUrl extends Controller {
 					$this->request->get['route'] = 'information/information';
 				}
 			}
+		} elseif ($this->config->get('config_seo_url') && in_array($this->request->server['REQUEST_METHOD'], array('GET', 'HEAD'))) {
+			$this->redirectRouteUrl();
+		}
+	}
+
+	private function redirectRouteUrl() {
+		if (!isset($this->request->get['route'])) {
+			return;
+		}
+
+		$route = $this->request->get['route'];
+		$language_id = (int)$this->config->get('config_language_id');
+
+		if (!$this->getSeoKeyword($route, $language_id)) {
+			return;
+		}
+
+		$url_data = $this->request->get;
+
+		unset($url_data['_route_'], $url_data['route'], $url_data['_language'], $url_data['tracking']);
+
+		$url = $this->url->link($route, $url_data, $this->request->server['HTTPS']);
+		$path = parse_url(str_replace('&amp;', '&', $url), PHP_URL_PATH);
+
+		if ($path && substr($path, -10) != '/index.php') {
+			$this->response->redirect($url, 301);
 		}
 	}
 
